@@ -52,6 +52,22 @@ export const FIXED_CONTROLS: [string, string][] = [
   ["Minimapa: clique / botão direito", "Marcar ponto / apagar marca"],
 ];
 
+/** Controles na tela, só para mostrar nas configurações. */
+export const TOUCH_CONTROLS: [string, string][] = [
+  ["Joystick (polegar esquerdo)", "Andar; empurrado até a borda, correr"],
+  ["Arrastar o mundo", "Girar a câmera"],
+  ["Pinça com dois dedos", "Zoom (8 m até 1,5 km)"],
+  ["⚔ E", "Golpe (segurar repete: E E E sai o Arremate)"],
+  ["✊ D", "Golpe pesado; combina com E como no mouse"],
+  ["Botões 1–4", "Habilidades (brilham quando saem encadeadas)"],
+  ["↻ / ⤒", "Cambalhota / pular"],
+  ["❚❚ ⤢ ⛶", "Pausa, zoom perto ↔ cidade toda, tela cheia"],
+  ["Mira", "Automática: a cria mais perto, de preferência na direção do joystick"],
+  ["Minimapa: toque", "Marca um ponto; tocar numa marca apaga"],
+];
+
+export type ControlsPref = "auto" | "mouse" | "touch";
+
 export type HudKey = "minimap" | "clock" | "where" | "help" | "combos" | "damage" | "enemyBars" | "places" | "streets";
 export const HUD_LABEL: Record<HudKey, string> = {
   minimap: "Minimapa",
@@ -76,6 +92,10 @@ export type Settings = {
   /** Força do tremor da câmera nos impactos (0 a 1). */
   shake: number;
   pauseOnBlur: boolean;
+  /** Teclado e mouse ou controles na tela; "auto" troca sozinho no primeiro toque. */
+  controls: ControlsPref;
+  /** Tamanho dos botões na tela (0,7 a 1,4). */
+  touchScale: number;
   hud: Record<HudKey, boolean>;
   keys: Record<ActionId, string>;
 };
@@ -89,19 +109,33 @@ export const DEFAULTS: Settings = {
   fov: 38,
   shake: 1,
   pauseOnBlur: true,
+  controls: "auto",
+  touchScale: 1,
   hud: { minimap: true, clock: true, where: true, help: true, combos: true, damage: true, enemyBars: true, places: true, streets: true },
   keys: Object.fromEntries(ACTIONS.map((a) => [a.id, a.code])) as Record<ActionId, string>,
 };
 
 const KEY = "bigriver:settings";
 
+/** Celular ou tablet: começa mais leve (menos pixels, sem bloom), dá para mudar nas configurações. */
+export function isMobileDevice() {
+  return matchMedia("(pointer: coarse)").matches && Math.min(screen.width, screen.height) < 900;
+}
+
+/** Padrão do aparelho: igual ao do computador, mais leve no celular. */
+export function deviceDefaults(): Settings {
+  const d = structuredClone(DEFAULTS);
+  if (isMobileDevice()) Object.assign(d, { resolution: 0.75, bloom: false, mist: false });
+  return d;
+}
+
 function load(): Settings {
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) ?? "null") as Partial<Settings> | null;
-    if (!raw) return structuredClone(DEFAULTS);
+    if (!raw) return deviceDefaults();
     return { ...structuredClone(DEFAULTS), ...raw, hud: { ...DEFAULTS.hud, ...raw.hud }, keys: { ...DEFAULTS.keys, ...raw.keys } };
   } catch {
-    return structuredClone(DEFAULTS);
+    return deviceDefaults();
   }
 }
 
@@ -171,7 +205,7 @@ export class SettingsStore {
   }
 
   resetAll() {
-    this.values = structuredClone(DEFAULTS);
+    this.values = deviceDefaults();
     this.commit();
   }
 

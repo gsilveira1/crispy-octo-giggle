@@ -124,11 +124,11 @@ export class Combat {
     this.reticle = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.9).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: ringTex, transparent: true, opacity: 0.7, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
     scene.add(this.reticle);
     this.hud = this.buildHud();
-    addEventListener("keydown", (e) => {
-      if (e.repeat) return;
-      const i = SKILLS.findIndex((s) => e.key === s.key);
-      if (i >= 0) this.cast(i);
-    });
+  }
+
+  /** Estado das habilidades para os botões na tela: recarga (0..1) e se sai encadeada agora. */
+  skillView() {
+    return SKILLS.map((s, i) => ({ icon: s.icon, name: s.name, cd: this.cds[i]! / s.cd, linked: this.linkT > 0 }));
   }
 
   /** Espalha bandos de 3 a 5 crias (às vezes com uma graúda) em volta do refúgio. */
@@ -386,7 +386,8 @@ export class Combat {
     setTimeout(() => (this.hud.status.style.opacity = "0"), 3000);
   }
 
-  private cast(i: number) {
+  /** Habilidade 1–4 (índice 0–3), vinda do teclado ou do botão na tela. */
+  cast(i: number) {
     const s = SKILLS[i]!;
     if (!this.alive || this.player.busy || this.cds[i]! > 0) return;
     const p = this.player.position;

@@ -38,9 +38,10 @@ export class Minimap {
       e.stopPropagation();
       const w = this.toWorld(e);
       if (!w) return;
-      if (e.button === 2) {
-        const mk = this.markers.near(w.x, w.z, 12 / this.zoom);
-        if (mk) this.markers.remove(mk.id);
+      // No toque não há botão direito: tocar numa marca apaga.
+      const near = this.markers.near(w.x, w.z, (e.pointerType === "touch" ? 18 : 12) / this.zoom);
+      if (e.button === 2 || (e.pointerType === "touch" && near)) {
+        if (near) this.markers.remove(near.id);
       } else if (e.button === 0) this.markers.add(w.x, w.z);
     });
     this.cv.addEventListener("wheel", (e) => {
@@ -191,7 +192,23 @@ export class BigMap {
       this.cx += before.x - after.x;
       this.cz += before.z - after.z;
     }, { passive: false });
+    // Pinça com dois dedos: zoom em volta do meio dos dedos.
+    const touches = new Map<number, { x: number; y: number }>();
+    let pinch = 0;
+    const pinchInfo = () => {
+      const [a, b] = [...touches.values()];
+      return a && b ? { d: Math.hypot(a.x - b.x, a.y - b.y), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } : undefined;
+    };
     this.cv.addEventListener("pointerdown", (e) => {
+      if (e.pointerType === "touch") {
+        touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (touches.size === 2) {
+          this.drag = undefined;
+          pinch = pinchInfo()!.d;
+          this.cv.setPointerCapture(e.pointerId);
+          return;
+        }
+      }
       if (e.button === 2) {
         const w = this.toWorld(e.clientX, e.clientY);
         const mk = this.markers.near(w.x, w.z, 14 / this.k);
@@ -203,6 +220,18 @@ export class BigMap {
       this.drag = { x: e.clientX, y: e.clientY, cx: this.cx, cz: this.cz, moved: false };
     });
     this.cv.addEventListener("pointermove", (e) => {
+      const tp = touches.get(e.pointerId);
+      if (tp) Object.assign(tp, { x: e.clientX, y: e.clientY });
+      const pi = touches.size === 2 ? pinchInfo() : undefined;
+      if (pi && pinch > 0) {
+        const before = this.toWorld(pi.x, pi.y);
+        this.k = Math.min(6, Math.max(this.fitScale() * 0.8, this.k * (pi.d / pinch)));
+        const after = this.toWorld(pi.x, pi.y);
+        this.cx += before.x - after.x;
+        this.cz += before.z - after.z;
+        pinch = pi.d;
+        return;
+      }
       if (!this.drag) return;
       const dx = e.clientX - this.drag.x;
       const dy = e.clientY - this.drag.y;
@@ -212,7 +241,18 @@ export class BigMap {
         this.cz = this.drag.cz - dy / this.k;
       }
     });
+    this.cv.addEventListener("pointercancel", (e) => {
+      touches.delete(e.pointerId);
+      this.drag = undefined;
+    });
     this.cv.addEventListener("pointerup", (e) => {
+      const wasPinch = touches.size === 2;
+      touches.delete(e.pointerId);
+      if (wasPinch || pinch) {
+        if (touches.size === 0) pinch = 0;
+        this.drag = undefined;
+        return;
+      }
       if (this.drag && !this.drag.moved) {
         const w = this.toWorld(e.clientX, e.clientY);
         this.markers.add(w.x, w.z);

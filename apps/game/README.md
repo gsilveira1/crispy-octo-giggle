@@ -35,9 +35,19 @@ pnpm --filter @bigriver/game dev      # http://localhost:5173 (3D)
 
 WASD ou setas para andar (relativo à câmera), Shift para correr, Espaço pula, F cambalhota (esquiva), Esc pausa, B abre o builder de cenário, Q/E giram a câmera 45°, roda do mouse para zoom (Z vai direto para a cidade toda e volta). M abre o mapa da cidade, N mostra ou esconde os nomes das ruas, T e C são atalhos de teste da hora e da Cerração. O mouse só golpeia: esquerdo e direito para golpes e combos, mirando no ponteiro; 1–4 para as habilidades. Decidido em 25/11/2026, substitui o alvo por Tab e o clique para andar da issue #17.
 
+## Celular e tablet (controles na tela)
+
+- **Camada de ações** (`input/actions.ts`): o jogo lê ações (`attackE`, `attackD`, `skill1`–`4`, `jump`, `dodge`, `camLeft`, `zoomToggle`, `map`, `pause`…), movimento analógico, giro e zoom. `input/keyboard.ts` traduz teclado e mouse; `input/touch.ts` traduz os toques. Os dois chamam as mesmas funções do combate, então combos e encadeamento são iguais.
+- **Na tela:** joystick que nasce onde o polegar esquerdo encosta (empurrado até a borda, corre); à direita, botão ⚔ E e ✊ D (os mesmos botões do mouse: E E E, E D, E E D, D E, D D), habilidades 1–4 com recarga e brilho de encadeada, pulo e cambalhota. Segurar E repete o golpe. Arrastar o mundo com um dedo gira a câmera; pinça dá zoom. No alto: pausa, zoom perto ↔ cidade toda e tela cheia (deita o celular, onde o navegador deixa).
+- **Mira automática:** sem mouse, os golpes vão na cria viva mais perto (até 8 m), preferindo a que está na direção do joystick; sem cria perto, para a frente.
+- **Detecção:** Configurações → Controles → Tipo de controle: Automático (padrão; tela de toque usa os botões, mexer o mouse volta ao teclado e mouse), Teclado e mouse, ou Na tela. Também dá para mudar o tamanho dos botões. `?toque=1` força o modo toque para testes no computador (com emulação de toque do DevTools).
+- **Mapas:** no minimapa, tocar marca um ponto e tocar numa marca apaga; no mapa da cidade, pinça dá zoom.
+- **Desempenho:** no celular o jogo começa com 75% de resolução, sem bloom e sem névoa rasteira, sem antialias e sombra 1024 (só no primeiro uso; o resto fica nas configurações).
+
 ## Limitações conhecidas
 
 - Personagem, carros e objetos são provisórios, feitos de primitivas. A arte final entra como glTF (issue #15).
 - Sem multiplayer ainda: o próximo passo é a sala Colyseus por cidade.
-- Sem modo leve automático para celular fraco (dá para desligar sombras e bloom nas configurações).
+- O modo leve do celular é só um padrão inicial (75% de resolução, sem bloom e sem névoa rasteira, sombra 1024); ainda não mede o FPS para se ajustar sozinho.
+- No toque a mira é automática; ainda não dá para mirar arrastando o botão de golpe.
 - O cenário do builder fica só no navegador de quem montou, até o admin publicar (issue #10). Todas as classes usam por enquanto as habilidades provisórias do Cavaleiro (issue #20).
