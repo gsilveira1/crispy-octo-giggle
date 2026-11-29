@@ -1,0 +1,54 @@
+/* Controles na tela (celular e tablet). Só aparecem no modo toque, jogando ou no builder. */
+#touch { --s: 1; position: fixed; inset: 0; z-index: 12; display: none; pointer-events: none; font-family: system-ui, sans-serif; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+body.touch[data-shell="playing"] #touch, body.touch[data-shell="builder"] #touch { display: block; }
+body.touch[data-shell="builder"] #touch .t-act { display: none; }
+#touch button { pointer-events: auto; touch-action: none; -webkit-tap-highlight-color: transparent; font-family: inherit; }
+
+/* Joystick: a zona pega o polegar esquerdo; a base aparece onde ele encostou. */
+#touch .t-zone { position: absolute; left: 0; bottom: 0; width: 45%; height: 70%; pointer-events: auto; touch-action: none; }
+#touch .t-stick { position: absolute; left: calc(70px + env(safe-area-inset-left)); bottom: auto; top: calc(100% - 96px); width: 116px; height: 116px; transform: translate(-50%, -50%); border-radius: 50%; background: radial-gradient(circle, #0000 52%, #0006 53%, #0003 100%); box-shadow: 0 0 0 2px #f3d9a433 inset; opacity: 0.35; transition: opacity 0.2s; pointer-events: none; }
+#touch .t-stick.on { opacity: 0.9; transition: none; }
+#touch .t-stick i { position: absolute; left: 50%; top: 50%; width: 46%; height: 46%; margin: -23% 0 0 -23%; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #f6d79a, #b07a2c); box-shadow: 0 2px 10px #000a; }
+
+/* Botões da direita, em arco em volta do golpe principal. */
+#touch .t-act { position: absolute; right: env(safe-area-inset-right); bottom: env(safe-area-inset-bottom); width: 0; height: 0; }
+#touch .t-btn { position: absolute; display: grid; place-items: center; padding: 0; border-radius: 50%; border: 2px solid #6b5a3acc; background: radial-gradient(circle at 50% 35%, #2b2f38dd, #121419dd); color: #f3d9a4; box-shadow: 0 4px 12px #0008; overflow: hidden; transition: transform 0.06s, border-color 0.1s; }
+#touch .t-btn .ico { font-size: calc(24px * var(--s)); line-height: 1; margin-top: calc(-8px * var(--s)); text-shadow: 0 1px 2px #000; }
+#touch .t-btn small { position: absolute; bottom: 14%; left: 0; right: 0; text-align: center; font-size: calc(8.5px * var(--s)); font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: #e9e4d8cc; white-space: nowrap; overflow: hidden; }
+#touch .t-btn .cd { position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(rgba(0, 0, 0, 0.72) var(--p, 0deg), transparent 0); pointer-events: none; }
+#touch .t-btn.down { transform: scale(0.9); border-color: #fff; }
+#touch .t-btn.attack { border-color: #f0b44a; background: radial-gradient(circle at 50% 35%, #5a3f18ee, #1d1409ee); }
+#touch .t-btn.attack .ico { font-size: calc(32px * var(--s)); }
+#touch .t-btn.attack small { font-size: calc(12px * var(--s)); color: #f0b44a; }
+#touch .t-btn.move { border-color: #8a9bb8aa; }
+#touch .t-btn.linked { border-color: #ffd36a; box-shadow: 0 0 16px #ffb04acc, 0 4px 12px #0008; }
+#touch.dead .t-act { opacity: 0.35; }
+
+/* Pausa, zoom e tela cheia no alto, entre o nome da rua e o minimapa. */
+#touch .t-top { position: absolute; top: calc(10px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); display: flex; gap: 8px; }
+#touch .t-top button { width: 42px; height: 42px; border-radius: 10px; border: 1px solid #6b5a3a; background: #1b1e24d9; color: #f3d9a4; font-size: 17px; }
+#touch .t-top button:active { background: #3a2a12; }
+
+/* O HUD do mouse dá lugar aos botões no modo toque. */
+body.touch :is(#help, #combos, #bar) { display: none !important; }
+body.touch #credit { left: 50%; right: auto; bottom: 2px; transform: translateX(-50%); font-size: 9px; white-space: nowrap; }
+body.touch #me { top: 56px; width: min(200px, 34vw); }
+body.touch #tgt { top: 62px; width: min(240px, 50vw); }
+body.touch #combo { bottom: auto; top: 38%; }
+body.touch canvas { cursor: default; }
+body.touch #minimap .mm-btns button { width: 34px; height: 34px; font-size: 16px; }
+body.touch #minimap .mm-btns { left: -42px; gap: 6px; }
+body.touch #bigmap button { min-height: 36px; padding: 0 10px; }
+body.touch #bigmap li button { width: 34px; height: 34px; }
+@media (max-height: 500px) {
+  body.touch #minimap { transform: scale(0.62); transform-origin: top right; }
+  body.touch #clock { top: 132px; width: 122px; font-size: 10px; }
+  body.touch #where b { font-size: 13px; }
+  body.touch #me { top: 46px; }
+}
+#touch .t-btn.skill small { text-transform: none; letter-spacing: 0; font-size: calc(8.5px * var(--s)); }
+/* Celular em pé: os botões do alto vão para baixo da barra de vida, longe do minimapa. */
+@media (max-width: 600px) {
+  #touch .t-top { left: calc(12px + env(safe-area-inset-left)); transform: none; top: calc(112px + env(safe-area-inset-top)); }
+  #touch .t-top button { width: 38px; height: 38px; }
+}

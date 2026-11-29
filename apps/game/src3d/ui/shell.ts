@@ -5,7 +5,7 @@ import {
   CLASS_IDS, CLASS_LABEL, CLASSES, ORIGINS, PHASE_LABEL, characterTitle, classModelId,
   type CharacterProfile, type ClassId, type Gender, type Origin, type TileManifest,
 } from "@bigriver/shared";
-import { ACTIONS, FIXED_CONTROLS, HUD_LABEL, SettingsStore, keyName, type ActionId, type HudKey, type Settings } from "./settings";
+import { ACTIONS, FIXED_CONTROLS, HUD_LABEL, SettingsStore, TOUCH_CONTROLS, keyName, type ActionId, type ControlsPref, type HudKey, type Settings } from "./settings";
 import { CharacterPreview } from "./preview";
 import { ScenarioBuilder } from "../editor/builder";
 import { loadModel } from "../world/models";
@@ -285,6 +285,12 @@ export class GameShell {
     });
   }
 
+  /** Botão de pausa na tela (celular): pausa ou volta ao jogo. */
+  togglePause() {
+    if (this.state === "playing") this.setState("paused");
+    else if (this.state === "paused") this.setState("playing");
+  }
+
   /** Esc: volta um passo. */
   private back() {
     if (this.settingsOpen) {
@@ -477,7 +483,15 @@ export class GameShell {
         `<p class="note">Zoom: roda do mouse (8 m até 1,5 km) ou ${keyName(s.keys.zoom)}. Girar: ${keyName(s.keys.camLeft)} / ${keyName(s.keys.camRight)}.</p>`;
     } else if (this.settingsTab === "controles") {
       const groups = [...new Set(ACTIONS.map((a) => a.group))];
+      const touchOn = document.body.classList.contains("touch");
+      const ctl = (v: ControlsPref, l: string) => `<button data-ctl="${v}" class="${s.controls === v ? "on" : ""}">${l}</button>`;
+      const touchPart =
+        `<h4>Na tela (celular e tablet)</h4>` +
+        range("touchScale", "Tamanho dos botões", s.touchScale, 0.7, 1.4, 0.05, (v) => `${Math.round(v * 100)}%`) +
+        TOUCH_CONTROLS.map(([k, v]) => `<div class="row"><span>${v}</span><kbd>${k}</kbd></div>`).join("");
       body =
+        `<div class="row"><span>Tipo de controle<small>Automático troca sozinho: toque na tela usa os botões, mexer o mouse volta ao teclado e mouse</small></span><div class="seg">${ctl("auto", "Automático")}${ctl("mouse", "Teclado e mouse")}${ctl("touch", "Na tela")}</div></div>` +
+        (touchOn ? touchPart : "") +
         `<p class="note">Clique numa tecla e aperte a nova. Se ela já era de outra ação, as duas trocam. Esc cancela.</p>` +
         groups
           .map(
@@ -490,7 +504,8 @@ export class GameShell {
           .join("") +
         `<h4>Mouse e fixos</h4>` +
         FIXED_CONTROLS.map(([k, v]) => `<div class="row"><span>${v}</span><kbd>${k}</kbd></div>`).join("") +
-        `<button class="ghost wide" data-a="resetKeys">Voltar as teclas ao padrão</button>`;
+        `<button class="ghost wide" data-a="resetKeys">Voltar as teclas ao padrão</button>` +
+        (touchOn ? "" : touchPart);
     } else {
       const sky = this.d.sky;
       const cer = sky.forcedCerracao === null ? "automática" : sky.forcedCerracao ? "ligada" : "desligada";
@@ -514,6 +529,12 @@ export class GameShell {
       cerracao: () => (this.d.sky.cycleCerracao(), this.render()),
     });
     el.querySelectorAll<HTMLButtonElement>("[data-tab]").forEach((b) => b.addEventListener("click", () => ((this.settingsTab = b.dataset.tab!), this.render())));
+    el.querySelectorAll<HTMLButtonElement>("[data-ctl]").forEach((b) =>
+      b.addEventListener("click", () => {
+        this.settings.set("controls", b.dataset.ctl as ControlsPref);
+        this.render();
+      }),
+    );
     el.querySelectorAll<HTMLButtonElement>("[data-bind]").forEach((b) => b.addEventListener("click", () => ((this.rebinding = b.dataset.bind as ActionId), this.render())));
     el.querySelectorAll<HTMLInputElement>("input[data-k]").forEach((inp) => {
       const k = inp.dataset.k!;

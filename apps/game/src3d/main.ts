@@ -19,6 +19,10 @@ import { BigMap, Minimap } from "./ui/minimap";
 import { MarkerBeacons, StreetLabels } from "./ui/worldlabels";
 import { PHASE_LABEL } from "@bigriver/shared";
 import { GameShell } from "./ui/shell";
+import { isMobileDevice } from "./ui/settings";
+import { GameInput, autoAim, prefersTouch } from "./input/actions";
+import { installKeyboardMouse } from "./input/keyboard";
+import { TouchControls } from "./input/touch";
 
 const city = new URLSearchParams(location.search).get("city") ?? "taquara";
 const FOG = 0x161d29;
@@ -35,7 +39,9 @@ async function main() {
   const manifest = (await (await fetch(`maps/${city}/manifest.json`)).json()) as TileManifest;
   const m = manifest.metersPerTile;
 
-  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+  // Celular: sem MSAA (a resolução já é alta) e mapa de sombra menor; o resto fica nas configurações.
+  const mobile = isMobileDevice();
+  const renderer = new THREE.WebGLRenderer({ antialias: !mobile, powerPreference: "high-performance" });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.setSize(innerWidth, innerHeight);
   renderer.shadowMap.enabled = true;
@@ -61,7 +67,7 @@ async function main() {
   const clockEl = document.getElementById("clock")!;
   const moon = new THREE.DirectionalLight(0x9fb4e0, 2.8);
   moon.castShadow = true;
-  moon.shadow.mapSize.set(2048, 2048);
+  moon.shadow.mapSize.setScalar(mobile ? 1024 : 2048);
   Object.assign(moon.shadow.camera, { left: -40, right: 40, top: 40, bottom: -40, near: 1, far: 140 });
   moon.shadow.bias = -0.0004;
   moon.shadow.normalBias = 0.04;
@@ -137,58 +143,53 @@ async function main() {
     composer.setSize(innerWidth, innerHeight);
   });
 
-  // Controles: WASD anda (relativo à câmera), Q/E giram 45°, roda aproxima. O mouse só golpeia.
-  const keys = new Set<string>();
-  const typing = (e: KeyboardEvent) => e.target instanceof HTMLInputElement;
-  addEventListener("keydown", (e) => {
-    if (typing(e)) return;
-    if (!bigMap.open || !["KeyW", "KeyA", "KeyS", "KeyD"].includes(e.code)) keys.add(e.code);
-  });
-  addEventListener("keyup", (e) => keys.delete(e.code));
-  addEventListener("blur", () => keys.clear());
+  // Controles: teclado/mouse e toque viram as mesmas ações (input/). O mouse só golpeia.
+  const input = new GameInput();
+  installKeyboardMouse(input, renderer.domElement, { mapOpen: () => bigMap.open });
+  const touch = new TouchControls(input, renderer.domElement, { cameraEnabled: () => shell.state === "playing" && !bigMap.open });
   let distance = ZOOM_DEFAULT;
   let yaw = 0;
   let yawTarget = 0;
-  addEventListener("keydown", (e) => {
-    if (typing(e)) return;
-    if (e.code === "KeyM" || (e.code === "Escape" && bigMap.open)) {
-      bigMap.toggle();
-      keys.clear();
-    }
-    if (e.code === "KeyT") sky.nextPhase();
-    if (e.code === "KeyC") sky.cycleCerracao();
-    if (e.code === "KeyN") streetLabels.visible = !streetLabels.visible;
-    if (e.code === "KeyZ") distance = distance > ZOOM_DEFAULT * 2 ? ZOOM_DEFAULT : ZOOM_MAX;
-    if (bigMap.open) return;
-    if (e.code === "Space") {
-      e.preventDefault();
-      if (combat.alive) player.jump();
-    }
-    if (e.code === "KeyF") {
-      // Esquiva na direção das teclas (ou para a frente).
-      const ix = (keys.has("KeyD") || keys.has("ArrowRight") ? 1 : 0) - (keys.has("KeyA") || keys.has("ArrowLeft") ? 1 : 0);
-      const iy = (keys.has("KeyS") || keys.has("ArrowDown") ? 1 : 0) - (keys.has("KeyW") || keys.has("ArrowUp") ? 1 : 0);
-      if (combat.alive) player.dodge(new THREE.Vector2(ix * Math.cos(yaw) + iy * Math.sin(yaw), -ix * Math.sin(yaw) + iy * Math.cos(yaw)));
-    }
-    if (e.code === "KeyQ") yawTarget -= Math.PI / 4;
-    if (e.code === "KeyE") yawTarget += Math.PI / 4;
+  const moveReq = new THREE.Vector2();
+  /** Movimento pedido (tela) convertido para o chão, pela rotação da câmera. */
+  const toWorld = (v: THREE.Vector2, out: THREE.Vector2) => out.set(v.x * Math.cos(yaw) + v.y * Math.sin(yaw), -v.x * Math.sin(yaw) + v.y * Math.cos(yaw));
+  input.on("map", () => {
+    bigMap.toggle();
+    input.release();
   });
-  renderer.domElement.addEventListener("wheel", (e) => {
-    // Perto o passo é fino; longe ele cresce, para chegar à cidade inteira em poucos giros da roda.
-    const step = distance > 80 ? 1.25 : 1.1;
-    distance = THREE.MathUtils.clamp(distance * (e.deltaY > 0 ? step : 1 / step), ZOOM_MIN, ZOOM_MAX);
-    e.preventDefault();
-  }, { passive: false });
-  // Mouse: só golpes. Esquerdo = E, direito = D; a mira é o ponto do chão sob o ponteiro.
-  const pointer = new THREE.Vector2();
-  const canvasEl = renderer.domElement;
-  canvasEl.addEventListener("contextmenu", (e) => e.preventDefault());
-  canvasEl.addEventListener("pointerdown", (e) => {
-    pointer.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
-    if (e.button === 0) combat.press("E");
-    else if (e.button === 2) combat.press("D");
+  input.on("phase", () => sky.nextPhase());
+  input.on("cerracao", () => sky.cycleCerracao());
+  input.on("streets", () => (streetLabels.visible = !streetLabels.visible));
+  input.on("zoomToggle", () => (distance = distance > ZOOM_DEFAULT * 2 ? ZOOM_DEFAULT : ZOOM_MAX));
+  input.on("jump", () => {
+    if (combat.alive) player.jump();
   });
-  canvasEl.addEventListener("pointermove", (e) => pointer.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1));
+  // Esquiva na direção pedida (ou para a frente).
+  input.on("dodge", () => {
+    if (combat.alive) player.dodge(toWorld(input.move(moveReq), new THREE.Vector2()));
+  });
+  input.on("camLeft", () => (yawTarget -= Math.PI / 4));
+  input.on("camRight", () => (yawTarget += Math.PI / 4));
+  input.on("attackE", () => combat.press("E"));
+  input.on("attackD", () => combat.press("D"));
+  (["skill1", "skill2", "skill3", "skill4"] as const).forEach((a, i) => input.on(a, () => combat.cast(i)));
+  input.on("pause", () => shell.togglePause());
+  // Modo de controle: automático (troca no primeiro toque ou movimento do mouse), ou fixo nas configurações.
+  let controlsPref = shell.settings.values.controls;
+  const applyMode = (m: "mouse" | "touch") => document.body.classList.toggle("touch", m === "touch");
+  input.onMode(applyMode);
+  shell.settings.onChange((st) => {
+    controlsPref = st.controls;
+    touch.setScale(st.touchScale);
+    input.setMode(st.controls === "auto" ? (prefersTouch() ? "touch" : input.mode) : st.controls);
+  });
+  if (controlsPref === "auto") input.setMode(prefersTouch() ? "touch" : "mouse");
+  addEventListener("pointerdown", (e) => {
+    if (controlsPref === "auto" && e.pointerType === "touch") input.setMode("touch");
+  }, { capture: true });
+  addEventListener("pointermove", (e) => {
+    if (controlsPref === "auto" && e.pointerType === "mouse" && Math.abs(e.movementX) + Math.abs(e.movementY) > 2) input.setMode("mouse");
+  }, { capture: true });
   const ray = new THREE.Raycaster();
   const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   const hit = new THREE.Vector3();
@@ -228,26 +229,32 @@ async function main() {
     if (combat.hitStop > 0) combat.hitStop = Math.max(0, combat.hitStop - realDt);
     const t = clock.getElapsed();
 
-    // Direção pedida, convertida para o mundo pela rotação da câmera.
-    const sx = (keys.has("KeyD") || keys.has("ArrowRight") ? 1 : 0) - (keys.has("KeyA") || keys.has("ArrowLeft") ? 1 : 0);
-    const sy = (keys.has("KeyS") || keys.has("ArrowDown") ? 1 : 0) - (keys.has("KeyW") || keys.has("ArrowUp") ? 1 : 0);
+    // Direção pedida (teclado ou joystick), convertida para o mundo pela rotação da câmera.
+    // O joystick é analógico: pouco empurrado, o personagem anda devagar.
+    input.move(moveReq);
     dir.set(0, 0);
-    if (!combat.alive) {
-      // Caído: não anda até voltar ao refúgio.
-    } else if (sx || sy) {
-      const l = Math.hypot(sx, sy);
-      const fx = sx / l;
-      const fy = sy / l;
-      dir.set(fx * Math.cos(yaw) + fy * Math.sin(yaw), -fx * Math.sin(yaw) + fy * Math.cos(yaw));
+    if (combat.alive && moveReq.lengthSq() > 0) toWorld(moveReq, dir);
+    const cam = input.takeCamera();
+    if (cam.yaw) {
+      yawTarget += cam.yaw;
+      yaw += cam.yaw;
     }
-    // Mira: onde o ponteiro toca o chão, no máximo a 12 m do jogador.
-    ray.setFromCamera(pointer, camera);
-    if (ray.ray.intersectPlane(groundPlane, hit)) {
-      tmp.subVectors(hit, player.position).setY(0);
-      if (tmp.length() > 12) tmp.setLength(12);
-      combat.aim.copy(player.position).add(tmp).setY(0);
+    // Perto o passo do zoom é fino; longe ele cresce, para chegar à cidade inteira em poucos giros.
+    if (cam.zoom !== 1) distance = THREE.MathUtils.clamp(distance * Math.pow(cam.zoom, distance > 80 ? 2.34 : 1), ZOOM_MIN, ZOOM_MAX);
+    if (input.mode === "touch") {
+      // Sem mouse: mira na cria mais perto, de preferência na direção do joystick.
+      autoAim(combat.aim, player.position, player.facing, dir, combat.enemies);
+    } else {
+      // Mira: onde o ponteiro toca o chão, no máximo a 12 m do jogador.
+      ray.setFromCamera(input.pointer, camera);
+      if (ray.ray.intersectPlane(groundPlane, hit)) {
+        tmp.subVectors(hit, player.position).setY(0);
+        if (tmp.length() > 12) tmp.setLength(12);
+        combat.aim.copy(player.position).add(tmp).setY(0);
+      }
     }
-    player.update(shell.playerActive ? dt : 0, dir, keys.has("ShiftLeft") || keys.has("ShiftRight"), t);
+    player.update(shell.playerActive ? dt : 0, dir, input.run, t);
+    touch.update(realDt, combat.skillView(), combat.alive);
     // Quanto mais longe a câmera, maior o raio carregado e mais chunks montados por quadro.
     const far = THREE.MathUtils.smoothstep(distance, 120, 900);
     chunks.radiusM = Math.max(110, distance * 1.15);
